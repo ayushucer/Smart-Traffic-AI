@@ -1,0 +1,2278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart-Traffic-AI Dashboard</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Smart-Traffic-AI</h1>
+      <p class="subtitle">Lightweight Real-Time Traffic Monitoring &amp; Intelligence Dashboard</p>
+      <nav class="quick-nav" aria-label="Dashboard sections">
+        <a href="#section-live">Live Monitor</a>
+        <a href="#section-stats">Vehicle Classification</a>
+        <a href="#section-analytics">Analytics &amp; Charts</a>
+        <a href="#section-reports">Reports &amp; Exports</a>
+        <a href="#section-intelligence">Congestion Intelligence</a>
+        <a href="#section-emergency">Emergency Priority</a>
+        <a href="#section-signals">Traffic Signals (Sim)</a>
+        <a href="#section-accidents">Accident Monitor</a>
+        <a href="#section-anpr">Number Plates (ANPR)</a>
+        <a href="#section-violations">Traffic Violations</a>
+        <a href="#section-tracking">Tracking History</a>
+      </nav>
+    </div>
+    <div id="server-status" class="badge badge-neutral">Checking server...</div>
+  </header>
+
+  <main class="container">
+    <div id="ui-feedback" class="feedback-banner hidden" role="alert"></div>
+    <section id="model-alert" class="alert-banner hidden">
+      <strong>AI Model Not Added Yet:</strong>
+      <code>models/yolov8n.pt</code> was not found (auto-download is disabled to protect disk &amp; RAM).
+      Uploaded MP4 videos will play in preview mode until you place <code>yolov8n.pt</code> in <code>models/</code>.
+    </section>
+
+    <section class="card upload-card">
+      <div class="card-header">
+        <h2>Upload Traffic Video (.mp4)</h2>
+        <span id="video-name" class="muted-text">No video loaded</span>
+      </div>
+      <form id="upload-form" class="upload-controls">
+        <input id="video-input" type="file" accept=".mp4,video/mp4" required />
+        <button id="upload-btn" type="submit" class="btn btn-primary">Upload &amp; Start</button>
+        <button id="reset-btn" type="button" class="btn btn-secondary">Reset</button>
+      </form>
+      <p id="upload-status" class="status-note">Select a short MP4 traffic clip to test.</p>
+    </section>
+
+    <section id="section-live" class="card video-card">
+      <div class="card-header">
+        <h2>Live Traffic Feed</h2>
+        <span id="congestion-badge" class="badge badge-neutral">Waiting for Video</span>
+      </div>
+      <div class="video-frame-wrap">
+        <img id="video-feed" src="/video_feed" alt="Live traffic monitoring stream" />
+      </div>
+      <div class="playback-bar">
+        <div class="playback-actions">
+          <button id="playback-start-btn" type="button" class="btn btn-primary btn-xs" disabled>Start</button>
+          <button id="playback-pause-btn" type="button" class="btn btn-secondary btn-xs" disabled>Pause</button>
+          <button id="playback-resume-btn" type="button" class="btn btn-primary btn-xs" disabled>Resume</button>
+          <button id="playback-stop-btn" type="button" class="btn btn-danger btn-xs" disabled>Stop</button>
+        </div>
+        <div class="playback-meta">
+          <span id="playback-progress-text">Idle · 0 / 0 frames (0%) · CPU FPS: --</span>
+          <a id="processed-video-link" class="btn btn-secondary btn-xs btn-link hidden" href="#" download>Download Processed MP4</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="section-stats" class="stats-grid">
+      <div class="card stat-card">
+        <span class="stat-label">Total Counted</span>
+        <strong id="total-vehicles" class="stat-value">0</strong>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-label">Active in Frame</span>
+        <strong id="active-vehicles" class="stat-value">0</strong>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-label">Heavy Vehicles</span>
+        <strong id="count-heavy_vehicle" class="stat-value">0</strong>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-label">Normal Vehicles</span>
+        <strong id="count-normal_vehicle" class="stat-value">0</strong>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-label">Bikes</span>
+        <strong id="count-bike" class="stat-value">0</strong>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-label">Others</span>
+        <strong id="count-other" class="stat-value">0</strong>
+      </div>
+      <div class="card stat-card stat-card-ambulance">
+        <span class="stat-label">Ambulances (Special)</span>
+        <strong id="count-ambulance" class="stat-value stat-value-special">0</strong>
+      </div>
+      <div class="card stat-card">
+        <span class="stat-label">Unique Tracked IDs</span>
+        <strong id="unique-tracks-count" class="stat-value">0</strong>
+      </div>
+    </section>
+
+    <section id="section-analytics" class="card analytics-header-card">
+      <div class="card-header analytics-toolbar">
+        <div>
+          <h2>Traffic Analytics &amp; History (SQLite)</h2>
+          <p class="muted-text" id="analytics-summary">Stored snapshots: 0</p>
+        </div>
+        <div class="analytics-actions">
+          <button id="refresh-analytics-btn" type="button" class="btn btn-secondary">Refresh Charts</button>
+          <button id="clear-analytics-btn" type="button" class="btn btn-danger">Clear History</button>
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="chart-box chart-wide">
+          <h3>Total Vehicles Detected Over Time</h3>
+          <div class="canvas-wrap">
+            <canvas id="timeline-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-box">
+          <h3>Vehicle Category Breakdown</h3>
+          <div class="canvas-wrap">
+            <canvas id="category-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="chart-box">
+          <h3>Congestion History (Low / Moderate / Heavy)</h3>
+          <div class="canvas-wrap">
+            <canvas id="congestion-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="history-table-wrap">
+        <h3>Recent Congestion Log</h3>
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Video</th>
+              <th>Active</th>
+              <th>Total Counted</th>
+              <th>Congestion</th>
+            </tr>
+          </thead>
+          <tbody id="history-tbody">
+            <tr>
+              <td colspan="5" class="muted-text">No traffic history recorded yet. Upload an MP4 video to populate analytics.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-reports" class="card advanced-card">
+      <div class="card-header analytics-toolbar">
+        <div>
+          <h2>Advanced Traffic Analytics &amp; Reports</h2>
+          <p class="muted-text">Peak hours, daily &amp; weekly reports, video comparisons, trends, and CSV/PDF exports.</p>
+        </div>
+        <div class="advanced-controls">
+          <label class="date-label" for="date-filter">Date:</label>
+          <select id="date-filter" class="select-input">
+            <option value="all">All Dates</option>
+          </select>
+          <a id="pdf-report-link" class="btn btn-primary btn-link" href="/api/reports/pdf?date=all">PDF Report</a>
+          <a id="csv-snapshots-link" class="btn btn-secondary btn-link" href="/api/reports/csv?report_type=snapshots">CSV: Snapshots</a>
+          <a id="csv-daily-link" class="btn btn-secondary btn-link" href="/api/reports/csv?report_type=daily">CSV: Daily</a>
+          <a id="csv-weekly-link" class="btn btn-secondary btn-link" href="/api/reports/csv?report_type=weekly">CSV: Weekly</a>
+        </div>
+      </div>
+
+      <div class="insights-grid">
+        <div class="insight-box">
+          <span class="stat-label">Peak Traffic Hour</span>
+          <strong id="peak-hour-value" class="insight-value">--</strong>
+          <p id="peak-hour-detail" class="status-note">Waiting for traffic snapshots.</p>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Traffic Trend Analysis</span>
+          <strong id="trend-value" class="insight-value">--</strong>
+          <p id="trend-detail" class="status-note">Need at least 2 snapshots.</p>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Vehicle Count Comparison</span>
+          <strong id="comparison-value" class="insight-value">--</strong>
+          <p id="comparison-detail" class="status-note">Latest video vs historical average.</p>
+        </div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="chart-box">
+          <h3>Hourly Traffic Activity</h3>
+          <div class="canvas-wrap">
+            <canvas id="hourly-chart"></canvas>
+          </div>
+        </div>
+        <div class="chart-box">
+          <h3>Vehicle Count Comparison by Video</h3>
+          <div class="canvas-wrap">
+            <canvas id="comparison-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="report-tabs">
+        <button type="button" class="tab-btn active" data-tab="daily">Daily Report</button>
+        <button type="button" class="tab-btn" data-tab="weekly">Weekly Report</button>
+        <button type="button" class="tab-btn" data-tab="date-history">Date-wise History</button>
+      </div>
+
+      <div id="tab-daily" class="history-table-wrap tab-panel">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Videos</th>
+              <th>Total Vehicles</th>
+              <th>Heavy / Normal / Bikes / Others / Amb</th>
+              <th>Avg Active</th>
+              <th>Peak Active</th>
+              <th>Congestion</th>
+            </tr>
+          </thead>
+          <tbody id="daily-tbody">
+            <tr><td colspan="7" class="muted-text">No daily report data yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="tab-weekly" class="history-table-wrap tab-panel hidden">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Week</th>
+              <th>Date Range</th>
+              <th>Videos</th>
+              <th>Total Vehicles</th>
+              <th>Avg Active</th>
+              <th>Peak Active</th>
+              <th>Congestion</th>
+            </tr>
+          </thead>
+          <tbody id="weekly-tbody">
+            <tr><td colspan="7" class="muted-text">No weekly report data yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="tab-date-history" class="history-table-wrap tab-panel hidden">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Recorded At</th>
+              <th>Video</th>
+              <th>Active</th>
+              <th>Total</th>
+              <th>Heavy / Normal / Bikes / Others / Amb</th>
+              <th>Congestion</th>
+            </tr>
+          </thead>
+          <tbody id="date-history-tbody">
+            <tr><td colspan="6" class="muted-text">No snapshots for selected date.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-intelligence" class="card intelligence-card">
+      <div class="card-header analytics-toolbar">
+        <div>
+          <h2>Traffic Congestion Intelligence</h2>
+          <p class="muted-text" id="intel-reason">Waiting for traffic video analysis.</p>
+        </div>
+        <div class="advanced-controls">
+          <span id="intel-state-badge" class="badge badge-neutral">Waiting for Video</span>
+          <button id="clear-events-btn" type="button" class="btn btn-danger">Clear Alerts</button>
+        </div>
+      </div>
+
+      <div id="intel-alert-banner" class="congestion-alert-banner hidden">
+        <strong>Congestion Alert Active:</strong>
+        <span id="intel-alert-text">Sustained congestion detected.</span>
+      </div>
+
+      <div class="insights-grid intel-grid">
+        <div class="insight-box">
+          <span class="stat-label">Congestion Score (0-100)</span>
+          <strong id="intel-score" class="insight-value">0 / 100</strong>
+          <div class="score-bar-track">
+            <div id="intel-score-fill" class="score-bar-fill score-low" style="width: 0%"></div>
+          </div>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Road Area Occupancy</span>
+          <strong id="intel-occupancy" class="insight-value">0.0%</strong>
+          <p class="status-note">Percentage of road frame occupied by vehicles.</p>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Slow / Stopped Vehicles</span>
+          <strong id="intel-stopped" class="insight-value">0 (0.0%)</strong>
+          <p class="status-note">Tracked vehicles moving below speed threshold.</p>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Zone Congestion Status</span>
+          <div class="zone-rows">
+            <div><span class="muted-text">Upper:</span> <strong id="intel-upper-zone">Clear</strong></div>
+            <div><span class="muted-text">Lower:</span> <strong id="intel-lower-zone">Clear</strong></div>
+          </div>
+          <p id="intel-affected-zone" class="status-note">Affected: None</p>
+        </div>
+      </div>
+
+      <div class="history-table-wrap">
+        <div class="card-header">
+          <h3>Congestion Alert Events Log</h3>
+          <span id="events-summary" class="muted-text">Logged alerts: 0</span>
+        </div>
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Started</th>
+              <th>Ended</th>
+              <th>Video</th>
+              <th>Severity</th>
+              <th>Peak Score</th>
+              <th>Zone</th>
+              <th>Reason</th>
+            </tr>
+          </thead>
+          <tbody id="events-tbody">
+            <tr><td colspan="7" class="muted-text">No sustained congestion alerts logged yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-emergency" class="card emergency-card">
+      <div class="card-header analytics-toolbar">
+        <div>
+          <h2>Emergency Vehicle Priority &amp; Alert System</h2>
+          <p class="muted-text" id="emergency-subtitle">Recognizes visible AMBULANCE lettering on vehicles alongside emergency alerts.</p>
+        </div>
+        <div class="advanced-controls">
+          <span id="emergency-priority-badge" class="badge badge-neutral">Waiting for Video</span>
+          <button id="clear-emergency-btn" type="button" class="btn btn-danger">Clear Emergency Alerts</button>
+        </div>
+      </div>
+
+      <div id="emergency-alert-banner" class="congestion-alert-banner hidden">
+        <strong>EMERGENCY PRIORITY ALERT:</strong>
+        <span id="emergency-alert-text">Emergency vehicle detected.</span>
+      </div>
+
+      <div class="insights-grid">
+        <div class="insight-box">
+          <span class="stat-label">Emergency Vehicle Counter</span>
+          <strong id="emergency-count" class="insight-value">0</strong>
+          <p class="status-note">Unique tracked emergency vehicles in current video.</p>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Emergency Detection Status</span>
+          <strong id="emergency-status" class="insight-value">Waiting for Video</strong>
+          <p id="emergency-latest-detail" class="status-note">No emergency vehicle detected.</p>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Emergency Category Breakdown</span>
+          <strong id="emergency-breakdown" class="insight-value">0 / 0 / 0</strong>
+          <p class="status-note">Ambulance / Fire Truck / Police Vehicle</p>
+        </div>
+      </div>
+
+      <div class="history-table-wrap">
+        <div class="card-header">
+          <h3>Recent Emergency Alerts</h3>
+          <span id="emergency-events-summary" class="muted-text">Total emergency alerts: 0</span>
+        </div>
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Detected At</th>
+              <th>Video</th>
+              <th>Vehicle Type</th>
+              <th>Tracking ID</th>
+              <th>Confidence</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="emergency-tbody">
+            <tr><td colspan="6" class="muted-text">No emergency vehicles detected yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-signals" class="card signals-card">
+      <div class="card-header analytics-toolbar">
+        <div>
+          <h2>Adaptive Traffic Signal Control (Simulation Only)</h2>
+          <p class="muted-text" id="signal-reason">Simulation idle. Upload an MP4 video to start signal optimization.</p>
+        </div>
+        <div class="advanced-controls">
+          <span class="badge badge-neutral">Simulation Only</span>
+          <span id="signal-conflict-badge" class="badge badge-ok">Interlock Safe</span>
+          <button id="clear-signals-btn" type="button" class="btn btn-danger">Clear Signal History</button>
+        </div>
+      </div>
+
+      <div id="signal-emergency-banner" class="congestion-alert-banner hidden">
+        <strong>EMERGENCY SIGNAL PREEMPTION ACTIVE:</strong>
+        <span id="signal-emergency-text">Prioritizing emergency corridor safely.</span>
+      </div>
+
+      <div class="corridors-grid">
+        <div class="corridor-box">
+          <div class="corridor-header">
+            <div>
+              <h3>North-South Corridor</h3>
+              <span class="muted-text" id="ns-corridor-meta">Vehicles: 0 · Priority: 0.0 · Low</span>
+            </div>
+            <div class="traffic-light" aria-label="North-South Signal Light">
+              <span id="ns-light-red" class="bulb bulb-red active"></span>
+              <span id="ns-light-yellow" class="bulb bulb-yellow"></span>
+              <span id="ns-light-green" class="bulb bulb-green"></span>
+            </div>
+          </div>
+          <div class="corridor-footer">
+            <span>State: <strong id="ns-state-text">RED</strong></span>
+            <span>Countdown: <strong id="ns-countdown">0s</strong></span>
+            <span>Adaptive Green: <strong id="ns-rec-green">10s</strong></span>
+          </div>
+        </div>
+
+        <div class="corridor-box">
+          <div class="corridor-header">
+            <div>
+              <h3>East-West Corridor</h3>
+              <span class="muted-text" id="ew-corridor-meta">Vehicles: 0 · Priority: 0.0 · Low</span>
+            </div>
+            <div class="traffic-light" aria-label="East-West Signal Light">
+              <span id="ew-light-red" class="bulb bulb-red active"></span>
+              <span id="ew-light-yellow" class="bulb bulb-yellow"></span>
+              <span id="ew-light-green" class="bulb bulb-green"></span>
+            </div>
+          </div>
+          <div class="corridor-footer">
+            <span>State: <strong id="ew-state-text">RED</strong></span>
+            <span>Countdown: <strong id="ew-countdown">0s</strong></span>
+            <span>Adaptive Green: <strong id="ew-rec-green">10s</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="insights-grid lanes-grid">
+        <div class="insight-box">
+          <span class="stat-label">Northbound Lane (NS)</span>
+          <strong id="lane-north-state" class="insight-value">RED</strong>
+          <p id="lane-north-meta" class="status-note">Vehicles: 0 · Score: 0.0 · Low</p>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Southbound Lane (NS)</span>
+          <strong id="lane-south-state" class="insight-value">RED</strong>
+          <p id="lane-south-meta" class="status-note">Vehicles: 0 · Score: 0.0 · Low</p>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Eastbound Lane (EW)</span>
+          <strong id="lane-east-state" class="insight-value">RED</strong>
+          <p id="lane-east-meta" class="status-note">Vehicles: 0 · Score: 0.0 · Low</p>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Westbound Lane (EW)</span>
+          <strong id="lane-west-state" class="insight-value">RED</strong>
+          <p id="lane-west-meta" class="status-note">Vehicles: 0 · Score: 0.0 · Low</p>
+        </div>
+      </div>
+
+      <div class="history-table-wrap">
+        <div class="card-header">
+          <h3>Signal Timing History (SQLite)</h3>
+          <span id="signal-history-summary" class="muted-text">Logged cycles: 0 | Avg Green: 0s | Overrides: 0</span>
+        </div>
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Recorded At</th>
+              <th>Video</th>
+              <th>Corridor</th>
+              <th>Green Duration</th>
+              <th>NS / EW Vehicles</th>
+              <th>Priority Override</th>
+              <th>Reason</th>
+            </tr>
+          </thead>
+          <tbody id="signals-tbody">
+            <tr><td colspan="7" class="muted-text">No signal cycles recorded yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-accidents" class="card accidents-card">
+      <div class="card-header analytics-toolbar">
+        <div>
+          <h2>AI Road Accident Detection (Advisory Only)</h2>
+          <p class="muted-text" id="accident-disclaimer">Advisory only: detections indicate possible incidents, not confirmed accidents.</p>
+        </div>
+        <div class="advanced-controls">
+          <span id="accident-camera-badge" class="badge badge-neutral">CAM-01 (Main Intersection)</span>
+          <span id="accident-alert-badge" class="badge badge-neutral">Waiting for Video</span>
+          <button id="clear-accidents-btn" type="button" class="btn btn-danger">Clear Accident History</button>
+        </div>
+      </div>
+
+      <div id="accident-alert-banner" class="congestion-alert-banner hidden">
+        <strong>POSSIBLE ACCIDENT ALERT:</strong>
+        <span id="accident-alert-text">Possible collision or sudden stop detected.</span>
+      </div>
+
+      <div class="insights-grid">
+        <div class="insight-box">
+          <span class="stat-label">Possible Incidents Counter</span>
+          <strong id="accident-count" class="insight-value">0</strong>
+          <p class="status-note">Deduplicated possible incidents in current video.</p>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Accident Detection Status</span>
+          <strong id="accident-status" class="insight-value">Waiting for Video</strong>
+          <p id="accident-latest-detail" class="status-note">No possible accident detected.</p>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Incident Review Summary</span>
+          <strong id="accident-review-summary" class="insight-value">0 / 0 / 0</strong>
+          <p class="status-note">Pending Review / Reviewed / False Alarm</p>
+        </div>
+      </div>
+
+      <div class="history-table-wrap">
+        <div class="card-header">
+          <h3>Recorded Possible Accident Events (SQLite)</h3>
+          <span id="accident-events-summary" class="muted-text">Total recorded events: 0</span>
+        </div>
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Detected At</th>
+              <th>Camera / Location</th>
+              <th>Incident Type</th>
+              <th>Track IDs</th>
+              <th>Confidence</th>
+              <th>Review Status</th>
+              <th>Review Actions</th>
+            </tr>
+          </thead>
+          <tbody id="accidents-tbody">
+            <tr><td colspan="7" class="muted-text">No possible accident events recorded yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-anpr" class="card anpr-card">
+      <div class="card-header analytics-toolbar">
+        <div>
+          <h2>Indian Number Plate Recognition (ANPR)</h2>
+          <p class="muted-text" id="anpr-subtitle">Authorized footage only · Local offline OCR for Indian plates (e.g., UP63AB1234, 22BH1234AB). No public lookup.</p>
+        </div>
+        <div class="advanced-controls">
+          <span id="anpr-status-badge" class="badge badge-neutral">Waiting for Video</span>
+          <button id="clear-anpr-btn" type="button" class="btn btn-danger">Clear Plate History</button>
+        </div>
+      </div>
+
+      <div class="insights-grid">
+        <div class="insight-box">
+          <span class="stat-label">Plates in Current Video</span>
+          <strong id="anpr-current-count" class="insight-value">0</strong>
+          <p class="status-note">Unique registration numbers recognized in active clip.</p>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Total Saved Plates (SQLite)</span>
+          <strong id="anpr-total-count" class="insight-value">0</strong>
+          <p class="status-note">Deduplicated registration records stored locally.</p>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Latest Recognized Plate</span>
+          <strong id="anpr-latest-plate" class="insight-value">--</strong>
+          <p id="anpr-latest-detail" class="status-note">No validated Indian plate detected yet.</p>
+        </div>
+      </div>
+
+      <form id="anpr-search-form" class="anpr-toolbar">
+        <select id="anpr-status-filter" class="compact-select" aria-label="Filter ANPR plate status">
+          <option value="all">All ANPR Records</option>
+          <option value="Recognized">Recognized Only</option>
+          <option value="Unreadable">Unreadable Only</option>
+        </select>
+        <input id="anpr-search-input" class="anpr-search-input" type="text" placeholder="Search registration number, Unreadable, vehicle, or track ID..." />
+        <button id="anpr-search-btn" type="submit" class="btn btn-primary">Search</button>
+        <button id="anpr-search-clear-btn" type="button" class="btn btn-secondary">Show All</button>
+      </form>
+
+      <div class="history-table-wrap">
+        <div class="card-header">
+          <h3>Recognized Vehicle Plates (SQLite)</h3>
+          <span id="anpr-records-summary" class="muted-text">Showing 0 of 0 plates</span>
+        </div>
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Snapshot</th>
+              <th>Registration No.</th>
+              <th>Vehicle Type</th>
+              <th>Track ID</th>
+              <th>OCR Confidence</th>
+              <th>Detected At</th>
+              <th>Video</th>
+            </tr>
+          </thead>
+          <tbody id="anpr-tbody">
+            <tr><td colspan="7" class="muted-text">No Indian registration plates recognized yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-violations" class="card violations-card">
+      <div class="card-header analytics-toolbar">
+        <div>
+          <h2>Traffic Violation Detection (Advisory Only)</h2>
+          <p class="muted-text" id="violations-subtitle">Advisory only — possible violations require human review; no automated fines. No local helmet model (models/helmet.pt) loaded.</p>
+        </div>
+        <div class="advanced-controls">
+          <span id="violations-status-badge" class="badge badge-neutral">Waiting for Video</span>
+          <button id="clear-violations-btn" type="button" class="btn btn-danger">Clear Violations</button>
+        </div>
+      </div>
+
+      <div class="violations-summary-grid">
+        <div class="insight-box">
+          <span class="stat-label">Total Violations</span>
+          <strong id="viol-total-count" class="insight-value">0</strong>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Helmet Violations</span>
+          <strong id="viol-helmet-count" class="insight-value">0</strong>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Triple Riding</span>
+          <strong id="viol-triple-count" class="insight-value">0</strong>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Red Light / Stop Line</span>
+          <strong id="viol-redlight-count" class="insight-value">0</strong>
+        </div>
+        <div class="insight-box">
+          <span class="stat-label">Wrong-Way Driving</span>
+          <strong id="viol-wrongway-count" class="insight-value">0</strong>
+        </div>
+      </div>
+
+      <form id="stop-line-form" class="stop-line-bar">
+        <label class="stop-line-toggle">
+          <input id="stop-line-enabled" type="checkbox" />
+          Enable Camera Stop Line (CAM-01)
+        </label>
+        <label for="stop-line-ratio" class="muted-text">Stop Line Y (%):</label>
+        <input id="stop-line-ratio" class="compact-number" type="number" min="20" max="90" step="1" value="65" />
+        <button id="save-stop-line-btn" type="submit" class="btn btn-primary">Save Stop Line</button>
+        <span id="stop-line-status" class="muted-text">Stop line disabled for CAM-01 (0 red-light/stop-line alerts generated).</span>
+      </form>
+
+      <form id="wrong-way-form" class="stop-line-bar">
+        <label class="stop-line-toggle">
+          <input id="wrong-way-enabled" type="checkbox" />
+          Enable Wrong-Way Monitor (CAM-01)
+        </label>
+        <select id="wrong-way-layout" class="compact-select" aria-label="Wrong-way road layout">
+          <option value="split_vertical">Divided Road (Left / Right)</option>
+          <option value="single_one_way">One-Way Road</option>
+        </select>
+        <label for="wrong-way-primary-dir" class="muted-text">Left / Main:</label>
+        <select id="wrong-way-primary-dir" class="compact-select" aria-label="Primary lane direction">
+          <option value="down">Down</option>
+          <option value="up">Up</option>
+          <option value="left">Left</option>
+          <option value="right">Right</option>
+        </select>
+        <label for="wrong-way-secondary-dir" class="muted-text">Right:</label>
+        <select id="wrong-way-secondary-dir" class="compact-select" aria-label="Secondary lane direction">
+          <option value="up">Up</option>
+          <option value="down">Down</option>
+          <option value="left">Left</option>
+          <option value="right">Right</option>
+        </select>
+        <button id="save-wrong-way-btn" type="submit" class="btn btn-primary">Save Lane Flow</button>
+        <span id="wrong-way-status" class="muted-text">Wrong-way monitoring disabled until camera lane directions are configured.</span>
+      </form>
+
+      <form id="violations-filter-form" class="anpr-toolbar">
+        <select id="viol-type-filter" class="compact-select" aria-label="Filter violation type">
+          <option value="all">All Violation Types</option>
+          <option value="helmet">Helmet Violation</option>
+          <option value="triple_riding">Triple Riding</option>
+          <option value="red_light">Red Light / Stop Line</option>
+          <option value="wrong_way">Wrong-Way Driving</option>
+        </select>
+        <select id="viol-status-filter" class="compact-select" aria-label="Filter review status">
+          <option value="all">All Review Statuses</option>
+          <option value="Pending Review">Pending Review</option>
+          <option value="Reviewed">Reviewed</option>
+          <option value="Dismissed">Dismissed</option>
+        </select>
+        <select id="viol-plate-status-filter" class="compact-select" aria-label="Filter plate link status">
+          <option value="all">All Plate Statuses</option>
+          <option value="Recognized">Recognized Plate</option>
+          <option value="Unreadable">Unreadable Plate</option>
+        </select>
+        <input id="viol-date-filter" class="compact-select" type="date" aria-label="Filter violations by date" />
+        <input id="viol-search-input" class="anpr-search-input" type="text" placeholder="Search plate number (e.g. UP63AB1234), Unreadable, or track ID..." />
+        <button id="viol-filter-btn" type="submit" class="btn btn-primary">Filter</button>
+        <button id="viol-reset-filter-btn" type="button" class="btn btn-secondary">Show All</button>
+      </form>
+
+      <div class="history-table-wrap">
+        <div class="card-header">
+          <h3>Recorded Possible Traffic Violations (SQLite)</h3>
+          <span id="violations-records-summary" class="muted-text">Showing 0 of 0 violations</span>
+        </div>
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Evidence</th>
+              <th>Detected At</th>
+              <th>Camera ID</th>
+              <th>Violation Type</th>
+              <th>Vehicle &amp; Track</th>
+              <th>Linked Plate</th>
+              <th>Confidence</th>
+              <th>Status</th>
+              <th>Review Actions</th>
+            </tr>
+          </thead>
+          <tbody id="violations-tbody">
+            <tr><td colspan="9" class="muted-text">No possible traffic violations recorded yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="section-tracking" class="card">
+      <div class="card-header analytics-toolbar">
+        <div>
+          <h2>Vehicle Tracking History (SQLite)</h2>
+          <p class="muted-text">Persistent ByteTrack session history with unique IDs, ANPR linking, line crossing, and violation tallies.</p>
+        </div>
+        <div class="advanced-controls">
+          <span id="tracks-summary-text" class="muted-text">Showing 0 of 0 tracked vehicles</span>
+          <button id="clear-tracks-btn" type="button" class="btn btn-danger">Clear Tracks</button>
+        </div>
+      </div>
+
+      <form id="tracks-filter-form" class="anpr-toolbar">
+        <select id="track-type-filter" class="compact-select" aria-label="Filter tracked vehicle category">
+          <option value="all">All Categories</option>
+          <option value="heavy_vehicle">Heavy Vehicles</option>
+          <option value="normal_vehicle">Normal Vehicles</option>
+          <option value="bike">Bikes</option>
+          <option value="other">Others</option>
+          <option value="ambulance">Ambulances</option>
+        </select>
+        <input id="track-search-input" class="anpr-search-input" type="text" placeholder="Search Track ID, registration plate, or video..." />
+        <button id="track-filter-btn" type="submit" class="btn btn-primary">Filter</button>
+        <button id="tracks-reset-btn" type="button" class="btn btn-secondary">Show All</button>
+      </form>
+
+      <div class="history-table-wrap">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>Track ID</th>
+              <th>Vehicle Category</th>
+              <th>Linked Plate</th>
+              <th>Frames Seen</th>
+              <th>Counted (Line)</th>
+              <th>Violations</th>
+              <th>First Seen</th>
+              <th>Last Seen</th>
+              <th>Video</th>
+            </tr>
+          </thead>
+          <tbody id="tracks-tbody">
+            <tr><td colspan="9" class="muted-text">No vehicle tracking history recorded yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const badgeClassMap = {
+      green: "badge badge-low",
+      yellow: "badge badge-moderate",
+      red: "badge badge-heavy",
+      neutral: "badge badge-neutral",
+    };
+
+    const congestionLevelClassMap = {
+      Low: "badge badge-low",
+      "Free Flow": "badge badge-low",
+      Moderate: "badge badge-moderate",
+      Heavy: "badge badge-heavy",
+      "Severe Jam": "badge badge-heavy",
+    };
+
+    const POLL_INTERVAL_MS = 1500;
+    let pollTimerId = null;
+    let timelineChart = null;
+    let categoryChart = null;
+    let congestionChart = null;
+    let hourlyChart = null;
+    let comparisonChart = null;
+
+    function stopPolling() {
+      if (pollTimerId !== null) {
+        clearTimeout(pollTimerId);
+        pollTimerId = null;
+      }
+    }
+
+    function schedulePollingIfActive(data) {
+      stopPolling();
+      const pbState = data && data.playback ? data.playback.state : "";
+      const isPlaying = pbState ? pbState === "playing" : (data && data.video_loaded && !data.video_finished);
+      if (isPlaying && !document.hidden) {
+        pollTimerId = setTimeout(async () => {
+          await loadStats();
+          await loadAnalytics();
+        }, POLL_INTERVAL_MS);
+      }
+    }
+
+    function refreshVideoStream() {
+      const img = document.getElementById("video-feed");
+      img.src = "/video_feed?t=" + Date.now();
+    }
+
+    function renderCharts(analytics) {
+      if (typeof Chart === "undefined") return;
+
+      const labels = analytics.timeline.map((p) => p.time_label);
+      const totalSeries = analytics.timeline.map((p) => p.total_vehicles);
+      const activeSeries = analytics.timeline.map((p) => p.active_vehicles);
+
+      if (!timelineChart) {
+        timelineChart = new Chart(document.getElementById("timeline-chart"), {
+          type: "line",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "Total Counted",
+                data: totalSeries,
+                borderColor: "#38bdf8",
+                backgroundColor: "rgba(56, 189, 248, 0.15)",
+                tension: 0.25,
+                fill: true,
+              },
+              {
+                label: "Active in Frame",
+                data: activeSeries,
+                borderColor: "#facc15",
+                backgroundColor: "rgba(250, 204, 21, 0.1)",
+                tension: 0.25,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            plugins: { legend: { labels: { color: "#cbd5e1" } } },
+            scales: {
+              x: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } },
+              y: { beginAtZero: true, ticks: { color: "#94a3b8", precision: 0 }, grid: { color: "#334155" } },
+            },
+          },
+        });
+      } else {
+        timelineChart.data.labels = labels;
+        timelineChart.data.datasets[0].data = totalSeries;
+        timelineChart.data.datasets[1].data = activeSeries;
+        timelineChart.update("none");
+      }
+
+      const cats = analytics.category_breakdown;
+      const catValues = [
+        cats.heavy_vehicle || 0,
+        cats.normal_vehicle || 0,
+        cats.bike || 0,
+        cats.other || 0,
+        cats.ambulance || 0,
+      ];
+      if (!categoryChart) {
+        categoryChart = new Chart(document.getElementById("category-chart"), {
+          type: "doughnut",
+          data: {
+            labels: ["Heavy Vehicles", "Normal Vehicles", "Bikes", "Others", "Ambulances"],
+            datasets: [
+              {
+                data: catValues,
+                backgroundColor: ["#fbbf24", "#38bdf8", "#a78bfa", "#2dd4bf", "#ef4444"],
+                borderColor: "#0f172a",
+                borderWidth: 2,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            plugins: { legend: { position: "bottom", labels: { color: "#cbd5e1" } } },
+          },
+        });
+      } else {
+        categoryChart.data.datasets[0].data = catValues;
+        categoryChart.update("none");
+      }
+
+      const cong = analytics.congestion_summary;
+      const congValues = [cong.Low, cong.Moderate, cong.Heavy];
+      if (!congestionChart) {
+        congestionChart = new Chart(document.getElementById("congestion-chart"), {
+          type: "bar",
+          data: {
+            labels: ["Low", "Moderate", "Heavy"],
+            datasets: [
+              {
+                label: "Snapshots",
+                data: congValues,
+                backgroundColor: ["#10b981", "#eab308", "#ef4444"],
+                borderRadius: 6,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              x: { ticks: { color: "#cbd5e1" }, grid: { display: false } },
+              y: { beginAtZero: true, ticks: { color: "#94a3b8", precision: 0 }, grid: { color: "#334155" } },
+            },
+          },
+        });
+      } else {
+        congestionChart.data.datasets[0].data = congValues;
+        congestionChart.update("none");
+      }
+    }
+
+    function renderHistoryTable(rows) {
+      const tbody = document.getElementById("history-tbody");
+      if (!rows || rows.length === 0) {
+        tbody.innerHTML =
+          '<tr><td colspan="5" class="muted-text">No traffic history recorded yet. Upload an MP4 video to populate analytics.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = "";
+      for (const item of rows) {
+        const tr = document.createElement("tr");
+        const timeTd = document.createElement("td");
+        timeTd.textContent = item.recorded_at;
+        const vidTd = document.createElement("td");
+        vidTd.textContent = item.video_name;
+        const activeTd = document.createElement("td");
+        activeTd.textContent = item.active_vehicles;
+        const totalTd = document.createElement("td");
+        totalTd.textContent = item.total_vehicles;
+        const congTd = document.createElement("td");
+        const span = document.createElement("span");
+        span.textContent = item.congestion_level;
+        span.className = congestionLevelClassMap[item.congestion_level] || "badge badge-neutral";
+        congTd.appendChild(span);
+        tr.append(timeTd, vidTd, activeTd, totalTd, congTd);
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderAdvancedCharts(adv) {
+      if (typeof Chart === "undefined") return;
+
+      const hourLabels = adv.hourly_breakdown.map((h) => h.hour + ":00");
+      const hourAvg = adv.hourly_breakdown.map((h) => h.avg_active);
+      const hourPeak = adv.hourly_breakdown.map((h) => h.peak_active);
+
+      if (!hourlyChart) {
+        hourlyChart = new Chart(document.getElementById("hourly-chart"), {
+          type: "bar",
+          data: {
+            labels: hourLabels,
+            datasets: [
+              { label: "Avg Active", data: hourAvg, backgroundColor: "#38bdf8", borderRadius: 4 },
+              { label: "Peak Active", data: hourPeak, backgroundColor: "#f59e0b", borderRadius: 4 },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            plugins: { legend: { labels: { color: "#cbd5e1" } } },
+            scales: {
+              x: { ticks: { color: "#94a3b8" }, grid: { display: false } },
+              y: { beginAtZero: true, ticks: { color: "#94a3b8", precision: 0 }, grid: { color: "#334155" } },
+            },
+          },
+        });
+      } else {
+        hourlyChart.data.labels = hourLabels;
+        hourlyChart.data.datasets[0].data = hourAvg;
+        hourlyChart.data.datasets[1].data = hourPeak;
+        hourlyChart.update("none");
+      }
+
+      const vids = adv.comparison.videos.slice(0, 6);
+      const vidLabels = vids.map((v) => v.video_name.slice(0, 18));
+      const vidHeavy = vids.map((v) => v.heavy_vehicle || 0);
+      const vidNormal = vids.map((v) => v.normal_vehicle || 0);
+      const vidBikes = vids.map((v) => v.bike || 0);
+      const vidOthers = vids.map((v) => v.other || 0);
+      const vidAmb = vids.map((v) => v.ambulance || 0);
+
+      if (!comparisonChart) {
+        comparisonChart = new Chart(document.getElementById("comparison-chart"), {
+          type: "bar",
+          data: {
+            labels: vidLabels,
+            datasets: [
+              { label: "Heavy Vehicles", data: vidHeavy, backgroundColor: "#fbbf24" },
+              { label: "Normal Vehicles", data: vidNormal, backgroundColor: "#38bdf8" },
+              { label: "Bikes", data: vidBikes, backgroundColor: "#a78bfa" },
+              { label: "Others", data: vidOthers, backgroundColor: "#2dd4bf" },
+              { label: "Ambulances", data: vidAmb, backgroundColor: "#ef4444" },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            plugins: { legend: { labels: { color: "#cbd5e1" } } },
+            scales: {
+              x: { stacked: true, ticks: { color: "#94a3b8" }, grid: { display: false } },
+              y: { stacked: true, beginAtZero: true, ticks: { color: "#94a3b8", precision: 0 }, grid: { color: "#334155" } },
+            },
+          },
+        });
+      } else {
+        comparisonChart.data.labels = vidLabels;
+        comparisonChart.data.datasets[0].data = vidHeavy;
+        comparisonChart.data.datasets[1].data = vidNormal;
+        comparisonChart.data.datasets[2].data = vidBikes;
+        comparisonChart.data.datasets[3].data = vidOthers;
+        comparisonChart.data.datasets[4].data = vidAmb;
+        comparisonChart.update("none");
+      }
+    }
+
+    function makeCongestionBadge(level) {
+      const span = document.createElement("span");
+      span.textContent = level;
+      span.className = congestionLevelClassMap[level] || "badge badge-neutral";
+      return span;
+    }
+
+    function renderAdvancedReports(adv) {
+      const select = document.getElementById("date-filter");
+      const prevVal = select.value || "all";
+      select.innerHTML = '<option value="all">All Dates</option>';
+      for (const d of adv.available_dates) {
+        const opt = document.createElement("option");
+        opt.value = d;
+        opt.textContent = d;
+        select.appendChild(opt);
+      }
+      select.value = adv.available_dates.includes(prevVal) ? prevVal : "all";
+
+      const dateParam = encodeURIComponent(select.value);
+      document.getElementById("pdf-report-link").href =
+        `/api/reports/pdf?date=${dateParam}`;
+      document.getElementById("csv-snapshots-link").href =
+        `/api/reports/csv?report_type=snapshots&date=${dateParam}`;
+      document.getElementById("csv-daily-link").href =
+        `/api/reports/csv?report_type=daily&date=${dateParam}`;
+      document.getElementById("csv-weekly-link").href =
+        `/api/reports/csv?report_type=weekly&date=${dateParam}`;
+
+      if (adv.peak_hour) {
+        document.getElementById("peak-hour-value").textContent = adv.peak_hour.hour_label;
+        document.getElementById("peak-hour-detail").textContent =
+          `Avg active: ${adv.peak_hour.avg_active} | Peak: ${adv.peak_hour.peak_active} | Counted: ${adv.peak_hour.vehicles_counted}`;
+      } else {
+        document.getElementById("peak-hour-value").textContent = "--";
+        document.getElementById("peak-hour-detail").textContent = "No snapshots recorded yet.";
+      }
+
+      document.getElementById("trend-value").textContent = adv.trend.direction;
+      document.getElementById("trend-detail").textContent =
+        `${adv.trend.summary} (Heavy traffic: ${adv.trend.heavy_ratio_pct}%)`;
+
+      const comp = adv.comparison;
+      if (comp.videos.length > 0) {
+        document.getElementById("comparison-value").textContent =
+          `Latest: ${comp.latest_total} vs Avg: ${comp.avg_per_video}`;
+        const shares = comp.category_shares;
+        document.getElementById("comparison-detail").textContent =
+          `Heavy ${shares.heavy_vehicle || 0}% · Normal ${shares.normal_vehicle || 0}% · Bikes ${shares.bike || 0}% · Others ${shares.other || 0}% · Amb ${shares.ambulance || 0}%`;
+      } else {
+        document.getElementById("comparison-value").textContent = "--";
+        document.getElementById("comparison-detail").textContent = "No analyzed videos yet.";
+      }
+
+      const dailyBody = document.getElementById("daily-tbody");
+      dailyBody.innerHTML = "";
+      if (adv.daily_report.length === 0) {
+        dailyBody.innerHTML = '<tr><td colspan="7" class="muted-text">No daily report data yet.</td></tr>';
+      } else {
+        for (const r of adv.daily_report) {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `<td>${r.date}</td><td>${r.videos_analyzed}</td><td>${r.total_vehicles}</td><td>${r.heavy_vehicle || 0} / ${r.normal_vehicle || 0} / ${r.bike || 0} / ${r.other || 0} / ${r.ambulance || 0}</td><td>${r.avg_active}</td><td>${r.peak_active}</td>`;
+          const td = document.createElement("td");
+          td.appendChild(makeCongestionBadge(r.dominant_congestion));
+          tr.appendChild(td);
+          dailyBody.appendChild(tr);
+        }
+      }
+
+      const weeklyBody = document.getElementById("weekly-tbody");
+      weeklyBody.innerHTML = "";
+      if (adv.weekly_report.length === 0) {
+        weeklyBody.innerHTML = '<tr><td colspan="7" class="muted-text">No weekly report data yet.</td></tr>';
+      } else {
+        for (const r of adv.weekly_report) {
+          const tr = document.createElement("tr");
+          tr.innerHTML = `<td>${r.week}</td><td>${r.start_date} to ${r.end_date}</td><td>${r.videos_analyzed}</td><td>${r.total_vehicles}</td><td>${r.avg_active}</td><td>${r.peak_active}</td>`;
+          const td = document.createElement("td");
+          td.appendChild(makeCongestionBadge(r.dominant_congestion));
+          tr.appendChild(td);
+          weeklyBody.appendChild(tr);
+        }
+      }
+
+      const dateHistBody = document.getElementById("date-history-tbody");
+      dateHistBody.innerHTML = "";
+      if (adv.date_history.length === 0) {
+        dateHistBody.innerHTML = '<tr><td colspan="6" class="muted-text">No snapshots for selected date.</td></tr>';
+      } else {
+        for (const r of adv.date_history) {
+          const tr = document.createElement("tr");
+          const c1 = document.createElement("td");
+          c1.textContent = r.recorded_at;
+          const c2 = document.createElement("td");
+          c2.textContent = r.video_name;
+          const c3 = document.createElement("td");
+          c3.textContent = r.active_vehicles;
+          const c4 = document.createElement("td");
+          c4.textContent = r.total_vehicles;
+          const c5 = document.createElement("td");
+          c5.textContent = `${r.heavy_vehicle_count || 0} / ${r.normal_vehicle_count || 0} / ${r.bike_count || 0} / ${r.other_count || 0} / ${r.ambulance_count || 0}`;
+          const c6 = document.createElement("td");
+          c6.appendChild(makeCongestionBadge(r.congestion_level));
+          tr.append(c1, c2, c3, c4, c5, c6);
+          dateHistBody.appendChild(tr);
+        }
+      }
+
+      renderAdvancedCharts(adv);
+    }
+
+    function renderCongestionIntelligence(intel) {
+      if (!intel) return;
+      document.getElementById("intel-reason").textContent = intel.reason;
+      const stateBadge = document.getElementById("intel-state-badge");
+      stateBadge.textContent = intel.state;
+      stateBadge.className = badgeClassMap[intel.color] || "badge badge-neutral";
+
+      document.getElementById("intel-score").textContent = `${intel.score} / 100`;
+      const fill = document.getElementById("intel-score-fill");
+      fill.style.width = `${Math.min(100, Math.max(0, intel.score))}%`;
+      fill.className =
+        intel.score >= 60
+          ? "score-bar-fill score-heavy"
+          : intel.score >= 30
+            ? "score-bar-fill score-moderate"
+            : "score-bar-fill score-low";
+
+      document.getElementById("intel-occupancy").textContent = `${intel.occupancy_pct}%`;
+      document.getElementById("intel-stopped").textContent =
+        `${intel.stopped_vehicles} (${intel.stopped_ratio_pct}%)`;
+      document.getElementById("intel-upper-zone").textContent =
+        `${intel.upper_zone.status} (${intel.upper_zone.count})`;
+      document.getElementById("intel-lower-zone").textContent =
+        `${intel.lower_zone.status} (${intel.lower_zone.count})`;
+      document.getElementById("intel-affected-zone").textContent =
+        `Affected: ${intel.affected_zone}`;
+
+      const alertBanner = document.getElementById("intel-alert-banner");
+      alertBanner.classList.toggle("hidden", !intel.alert_active);
+      if (intel.alert_active) {
+        document.getElementById("intel-alert-text").textContent =
+          `${intel.state} (${intel.score}/100) in ${intel.affected_zone} — ${intel.reason}`;
+      }
+    }
+
+    function renderCongestionEvents(payload) {
+      document.getElementById("events-summary").textContent =
+        `Logged alerts: ${payload.total_events} (Moderate: ${payload.summary.Moderate}, Heavy: ${payload.summary.Heavy}, Severe Jam: ${payload.summary["Severe Jam"]})`;
+      const tbody = document.getElementById("events-tbody");
+      tbody.innerHTML = "";
+      if (!payload.events || payload.events.length === 0) {
+        tbody.innerHTML =
+          '<tr><td colspan="7" class="muted-text">No sustained congestion alerts logged yet.</td></tr>';
+        return;
+      }
+      for (const ev of payload.events) {
+        const tr = document.createElement("tr");
+        const cells = [
+          ev.started_at,
+          ev.ended_at || "Active now",
+          ev.video_name,
+        ];
+        for (const text of cells) {
+          const td = document.createElement("td");
+          td.textContent = text;
+          tr.appendChild(td);
+        }
+        const sevTd = document.createElement("td");
+        sevTd.appendChild(makeCongestionBadge(ev.severity));
+        tr.appendChild(sevTd);
+        for (const text of [`${ev.peak_score} / 100`, ev.affected_zone, ev.reason]) {
+          const td = document.createElement("td");
+          td.textContent = text;
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderEmergencyStatus(em, statsData) {
+      if (!em) return;
+      document.getElementById("emergency-count").textContent = em.emergency_count;
+      document.getElementById("emergency-status").textContent = em.priority_status;
+
+      const c = em.counts || {};
+      document.getElementById("emergency-breakdown").textContent =
+        `${c.ambulance || 0} / ${c.fire_truck || 0} / ${c.police_vehicle || 0}`;
+
+      const badge = document.getElementById("emergency-priority-badge");
+      if (em.active_emergency) {
+        badge.textContent = "PRIORITY ALERT";
+        badge.className = "badge badge-heavy";
+      } else if (statsData.video_loaded && !statsData.video_finished) {
+        badge.textContent = "Normal Flow";
+        badge.className = "badge badge-low";
+      } else {
+        badge.textContent = em.priority_status === "Completed" ? "Completed" : "Waiting for Video";
+        badge.className = "badge badge-neutral";
+      }
+
+      const alertBanner = document.getElementById("emergency-alert-banner");
+      alertBanner.classList.toggle("hidden", !em.active_emergency);
+      if (em.latest_alert) {
+        const a = em.latest_alert;
+        const pct = Math.round(a.confidence * 100);
+        const msg = `${a.vehicle_label} (#${a.track_id}) detected at ${a.detected_at} — Confidence: ${pct}%`;
+        document.getElementById("emergency-latest-detail").textContent = msg;
+        if (em.active_emergency) {
+          document.getElementById("emergency-alert-text").textContent = msg;
+        }
+      } else {
+        document.getElementById("emergency-latest-detail").textContent =
+          "No emergency vehicle detected.";
+      }
+    }
+
+    function renderEmergencyAlertsTable(payload) {
+      const s = payload.summary || {};
+      document.getElementById("emergency-events-summary").textContent =
+        `Total emergency alerts: ${payload.total_alerts} (Ambulance: ${s.ambulance || 0}, Fire Truck: ${s.fire_truck || 0}, Police: ${s.police_vehicle || 0})`;
+      const tbody = document.getElementById("emergency-tbody");
+      tbody.innerHTML = "";
+      if (!payload.alerts || payload.alerts.length === 0) {
+        tbody.innerHTML =
+          '<tr><td colspan="6" class="muted-text">No emergency vehicles detected yet.</td></tr>';
+        return;
+      }
+      for (const a of payload.alerts) {
+        const tr = document.createElement("tr");
+        const cells = [
+          a.detected_at,
+          a.video_name,
+          a.vehicle_label,
+          `#${a.track_id}`,
+          `${Math.round(a.confidence * 100)}%`,
+        ];
+        for (const val of cells) {
+          const td = document.createElement("td");
+          td.textContent = val;
+          tr.appendChild(td);
+        }
+        const statusTd = document.createElement("td");
+        const badge = document.createElement("span");
+        badge.textContent = a.status;
+        badge.className = "badge badge-heavy";
+        statusTd.appendChild(badge);
+        tr.appendChild(statusTd);
+        tbody.appendChild(tr);
+      }
+    }
+
+    function updateSignalBulbs(prefix, state) {
+      document.getElementById(`${prefix}-light-red`).classList.toggle("active", state === "RED");
+      document.getElementById(`${prefix}-light-yellow`).classList.toggle("active", state === "YELLOW");
+      document.getElementById(`${prefix}-light-green`).classList.toggle("active", state === "GREEN");
+      document.getElementById(`${prefix}-state-text`).textContent = state;
+    }
+
+    function renderSignalStatus(sig) {
+      if (!sig) return;
+      document.getElementById("signal-reason").textContent = sig.reason;
+
+      const lockBadge = document.getElementById("signal-conflict-badge");
+      lockBadge.textContent = sig.conflict_safe ? "Interlock Safe" : "CONFLICT DETECTED";
+      lockBadge.className = sig.conflict_safe ? "badge badge-ok" : "badge badge-heavy";
+
+      const emBanner = document.getElementById("signal-emergency-banner");
+      emBanner.classList.toggle("hidden", !sig.emergency_override);
+      if (sig.emergency_override) {
+        document.getElementById("signal-emergency-text").textContent = sig.reason;
+      }
+
+      const ns = sig.corridors.NS;
+      const ew = sig.corridors.EW;
+      updateSignalBulbs("ns", ns.state);
+      updateSignalBulbs("ew", ew.state);
+
+      document.getElementById("ns-corridor-meta").textContent =
+        `Vehicles: ${ns.vehicle_count} · Priority: ${ns.priority_score} · ${ns.density_level}`;
+      document.getElementById("ew-corridor-meta").textContent =
+        `Vehicles: ${ew.vehicle_count} · Priority: ${ew.priority_score} · ${ew.density_level}`;
+
+      document.getElementById("ns-countdown").textContent =
+        sig.running && sig.active_corridor === "NS" ? `${sig.countdown_seconds}s` : "--";
+      document.getElementById("ew-countdown").textContent =
+        sig.running && sig.active_corridor === "EW" ? `${sig.countdown_seconds}s` : "--";
+      document.getElementById("ns-rec-green").textContent = `${ns.recommended_green_sec}s`;
+      document.getElementById("ew-rec-green").textContent = `${ew.recommended_green_sec}s`;
+
+      for (const lid of ["north", "south", "east", "west"]) {
+        const lane = sig.lanes[lid];
+        if (!lane) continue;
+        document.getElementById(`lane-${lid}-state`).textContent = lane.signal_state;
+        document.getElementById(`lane-${lid}-meta`).textContent =
+          `Vehicles: ${lane.vehicle_count} · Score: ${lane.priority_score} · ${lane.density_level}`;
+      }
+    }
+
+    function renderSignalHistory(payload) {
+      document.getElementById("signal-history-summary").textContent =
+        `Logged cycles: ${payload.total_cycles} | Avg Green: ${payload.avg_green_sec}s | Overrides: ${payload.emergency_overrides}`;
+      const tbody = document.getElementById("signals-tbody");
+      tbody.innerHTML = "";
+      if (!payload.history || payload.history.length === 0) {
+        tbody.innerHTML =
+          '<tr><td colspan="7" class="muted-text">No signal cycles recorded yet.</td></tr>';
+        return;
+      }
+      for (const row of payload.history) {
+        const tr = document.createElement("tr");
+        const cells = [
+          row.recorded_at,
+          row.video_name,
+          row.active_corridor,
+          `${row.green_duration_sec}s`,
+          `${row.ns_vehicles} / ${row.ew_vehicles}`,
+          row.emergency_override ? "Emergency Override" : "Adaptive",
+          row.reason,
+        ];
+        for (const val of cells) {
+          const td = document.createElement("td");
+          td.textContent = val;
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderAccidentStatus(acc, statsData) {
+      if (!acc) return;
+      document.getElementById("accident-camera-badge").textContent = acc.camera_id || "CAM-01";
+      document.getElementById("accident-count").textContent = acc.possible_accidents_count ?? 0;
+      document.getElementById("accident-status").textContent = acc.status || "Waiting for Video";
+      if (acc.disclaimer) {
+        document.getElementById("accident-disclaimer").textContent = acc.disclaimer;
+      }
+
+      const badge = document.getElementById("accident-alert-badge");
+      if (acc.active_alert) {
+        badge.textContent = "POSSIBLE ACCIDENT";
+        badge.className = "badge badge-heavy";
+      } else if (statsData.video_loaded && !statsData.video_finished) {
+        badge.textContent = "Monitoring Active";
+        badge.className = "badge badge-low";
+      } else {
+        badge.textContent = acc.status === "Completed" ? "Completed" : "Waiting for Video";
+        badge.className = "badge badge-neutral";
+      }
+
+      const banner = document.getElementById("accident-alert-banner");
+      banner.classList.toggle("hidden", !acc.active_alert);
+      if (acc.latest_alert) {
+        const a = acc.latest_alert;
+        const pct = Math.round((a.confidence || 0) * 100);
+        const msg = `${a.incident_type} (${a.track_ids}) at ${a.camera_id} / ${a.location} · ${a.detected_at} · Confidence: ${pct}%`;
+        document.getElementById("accident-latest-detail").textContent = msg;
+        if (acc.active_alert) {
+          document.getElementById("accident-alert-text").textContent = msg;
+        }
+      } else {
+        document.getElementById("accident-latest-detail").textContent =
+          "No possible accident detected.";
+      }
+    }
+
+    async function reviewAccidentEvent(eventId, newStatus) {
+      try {
+        const res = await fetch(`/api/accidents/${eventId}/review`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status: newStatus, notes: "" }),
+        });
+        if (!res.ok) throw new Error("Review update failed");
+        await loadAnalytics();
+        showFeedback(`Incident #${eventId} marked as ${newStatus}.`);
+      } catch (err) {
+        showFeedback("Could not update incident review status.", true);
+      }
+    }
+
+    function renderAccidentEvents(payload) {
+      const s = payload.summary || {};
+      const pending = s["Pending Review"] || 0;
+      const reviewed = s["Reviewed"] || 0;
+      const falseAlarm = s["False Alarm"] || 0;
+      document.getElementById("accident-review-summary").textContent =
+        `${pending} / ${reviewed} / ${falseAlarm}`;
+      document.getElementById("accident-events-summary").textContent =
+        `Total recorded events: ${payload.total_events || 0}`;
+
+      const tbody = document.getElementById("accidents-tbody");
+      tbody.innerHTML = "";
+      if (!payload.events || payload.events.length === 0) {
+        tbody.innerHTML =
+          '<tr><td colspan="7" class="muted-text">No possible accident events recorded yet.</td></tr>';
+        return;
+      }
+
+      for (const ev of payload.events) {
+        const tr = document.createElement("tr");
+        const cells = [
+          ev.detected_at,
+          `${ev.camera_id} · ${ev.location}`,
+          ev.incident_type,
+          ev.track_ids,
+          `${Math.round((ev.confidence || 0) * 100)}%`,
+        ];
+        for (const val of cells) {
+          const td = document.createElement("td");
+          td.textContent = val;
+          tr.appendChild(td);
+        }
+
+        const statusTd = document.createElement("td");
+        const statusBadge = document.createElement("span");
+        statusBadge.textContent = ev.status;
+        if (ev.status === "Pending Review") {
+          statusBadge.className = "badge badge-heavy";
+        } else if (ev.status === "Reviewed") {
+          statusBadge.className = "badge badge-ok";
+        } else {
+          statusBadge.className = "badge badge-neutral";
+        }
+        statusTd.appendChild(statusBadge);
+        tr.appendChild(statusTd);
+
+        const actionTd = document.createElement("td");
+        const revBtn = document.createElement("button");
+        revBtn.type = "button";
+        revBtn.className = "btn btn-primary";
+        revBtn.style.padding = "4px 8px";
+        revBtn.style.fontSize = "0.78rem";
+        revBtn.style.marginRight = "6px";
+        revBtn.textContent = "Mark Reviewed";
+        revBtn.disabled = ev.status === "Reviewed";
+        revBtn.addEventListener("click", () => reviewAccidentEvent(ev.id, "Reviewed"));
+
+        const falseBtn = document.createElement("button");
+        falseBtn.type = "button";
+        falseBtn.className = "btn btn-secondary";
+        falseBtn.style.padding = "4px 8px";
+        falseBtn.style.fontSize = "0.78rem";
+        falseBtn.textContent = "False Alarm";
+        falseBtn.disabled = ev.status === "False Alarm";
+        falseBtn.addEventListener("click", () => reviewAccidentEvent(ev.id, "False Alarm"));
+
+        actionTd.appendChild(revBtn);
+        actionTd.appendChild(falseBtn);
+        tr.appendChild(actionTd);
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderAnprStatus(anpr, statsData) {
+      if (!anpr) return;
+      document.getElementById("anpr-current-count").textContent = anpr.recognized_count ?? 0;
+
+      const badge = document.getElementById("anpr-status-badge");
+      if (anpr.active_plates && anpr.active_plates.length > 0) {
+        badge.textContent = "Plate Detected";
+        badge.className = "badge badge-ok";
+      } else if (statsData.video_loaded && !statsData.video_finished) {
+        badge.textContent = "Scanning Plates";
+        badge.className = "badge badge-moderate";
+      } else {
+        badge.textContent = anpr.status === "Completed" ? "Completed" : "Waiting for Video";
+        badge.className = "badge badge-neutral";
+      }
+
+      if (anpr.latest_plate) {
+        const p = anpr.latest_plate;
+        document.getElementById("anpr-latest-plate").textContent = p.plate_number;
+        document.getElementById("anpr-latest-detail").textContent =
+          `${p.vehicle_label} (#${p.track_id}) · ${Math.round((p.confidence || 0) * 100)}% OCR · ${p.detected_at}`;
+      } else {
+        const unread = anpr.unreadable_count || 0;
+        document.getElementById("anpr-latest-plate").textContent = unread > 0 ? "Unreadable" : "--";
+        document.getElementById("anpr-latest-detail").textContent =
+          unread > 0
+            ? `${unread} vehicle plate crop(s) checked and marked Unreadable (blurred/distant/non-Indian).`
+            : (anpr.status || "No validated Indian plate detected yet.");
+      }
+    }
+
+    function createPlateBadge(plateNumber, plateStatus) {
+      const val = (plateNumber || "").trim();
+      const isUnreadable = plateStatus === "Unreadable" || val === "Unreadable";
+      if (isUnreadable) {
+        const pill = document.createElement("span");
+        pill.className = "plate-pill plate-pill-unreadable";
+        pill.textContent = "Unreadable";
+        return pill;
+      }
+      if (val) {
+        const pill = document.createElement("span");
+        pill.className = "plate-pill";
+        pill.textContent = val;
+        return pill;
+      }
+      const span = document.createElement("span");
+      span.className = "muted-text";
+      span.textContent = "--";
+      return span;
+    }
+
+    let _stopLineFormInitialized = false;
+    let _wrongWayFormInitialized = false;
+
+    function syncWrongWaySecondaryDisabled() {
+      const layout = document.getElementById("wrong-way-layout").value;
+      document.getElementById("wrong-way-secondary-dir").disabled = layout === "single_one_way";
+    }
+
+    function renderViolationsStatus(viol) {
+      if (!viol) return;
+      const badge = document.getElementById("violations-status-badge");
+      badge.textContent = viol.status || "Waiting for Video";
+      if (viol.active_alert) {
+        badge.className = "badge badge-heavy";
+      } else if (viol.status && viol.status.startsWith("Monitoring")) {
+        badge.className = "badge badge-low";
+      } else {
+        badge.className = "badge badge-neutral";
+      }
+
+      const subtitle = document.getElementById("violations-subtitle");
+      subtitle.textContent = viol.helmet_model_ready
+        ? "Advisory only — possible violations require human review; no automated fines. Helmet AI (models/helmet.pt), Triple Riding, Stop-Line & Wrong-Way pipeline active."
+        : "Advisory only — possible violations require human review; no automated fines. Place optional models/helmet.pt locally to enable Helmet AI.";
+
+      const sl = viol.stop_line;
+      if (sl) {
+        if (!_stopLineFormInitialized) {
+          document.getElementById("stop-line-enabled").checked = Boolean(sl.enabled);
+          document.getElementById("stop-line-ratio").value = Math.round((sl.line_ratio || 0.65) * 100);
+          _stopLineFormInitialized = true;
+        }
+        document.getElementById("stop-line-status").textContent = sl.enabled
+          ? `Stop line active at ${Math.round((sl.line_ratio || 0.65) * 100)}% frame height (${sl.camera_id}).`
+          : `Stop line disabled for ${sl.camera_id} (0 red-light/stop-line alerts generated).`;
+      }
+
+      const wwCfg = viol.wrong_way && viol.wrong_way.config;
+      if (wwCfg) {
+        if (!_wrongWayFormInitialized) {
+          document.getElementById("wrong-way-enabled").checked = Boolean(wwCfg.enabled);
+          document.getElementById("wrong-way-layout").value = wwCfg.layout_mode || "split_vertical";
+          document.getElementById("wrong-way-primary-dir").value = wwCfg.primary_direction || "down";
+          document.getElementById("wrong-way-secondary-dir").value = wwCfg.secondary_direction || "up";
+          syncWrongWaySecondaryDisabled();
+          _wrongWayFormInitialized = true;
+        }
+        document.getElementById("wrong-way-status").textContent = wwCfg.enabled
+          ? (wwCfg.layout_mode === "split_vertical"
+            ? `Wrong-way active (Divided: L->${wwCfg.primary_direction}, R->${wwCfg.secondary_direction}; ambulances exempt).`
+            : `Wrong-way active (One-Way flow -> ${wwCfg.primary_direction}; ambulances exempt).`)
+          : `Wrong-way monitoring disabled for ${wwCfg.camera_id} (0 alerts until lane flow configured).`;
+      }
+    }
+
+    async function reviewViolationRecord(violationId, nextStatus) {
+      try {
+        const res = await fetch(`/api/violations/${violationId}/review`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ review_status: nextStatus }),
+        });
+        if (!res.ok) throw new Error("Review update failed");
+        await loadAnalytics();
+        showFeedback(`Violation #${violationId} marked as ${nextStatus}.`);
+      } catch (err) {
+        showFeedback("Could not update violation review status.", true);
+      }
+    }
+
+    function renderViolationsHistory(payload) {
+      const counts = payload.type_counts || {};
+      document.getElementById("viol-total-count").textContent = payload.total_violations ?? 0;
+      document.getElementById("viol-helmet-count").textContent = counts.helmet ?? 0;
+      document.getElementById("viol-triple-count").textContent = counts.triple_riding ?? 0;
+      document.getElementById("viol-redlight-count").textContent = counts.red_light ?? 0;
+      document.getElementById("viol-wrongway-count").textContent = counts.wrong_way ?? 0;
+
+      const rows = payload.violations || [];
+      document.getElementById("violations-records-summary").textContent =
+        `Showing ${rows.length} of ${payload.total_violations ?? 0} violations`;
+
+      const tbody = document.getElementById("violations-tbody");
+      tbody.innerHTML = "";
+      if (rows.length === 0) {
+        tbody.innerHTML =
+          '<tr><td colspan="9" class="muted-text">No matching traffic violations recorded.</td></tr>';
+        return;
+      }
+
+      const statusBadgeMap = {
+        "Pending Review": "badge badge-moderate",
+        Reviewed: "badge badge-low",
+        Dismissed: "badge badge-neutral",
+      };
+
+      for (const row of rows) {
+        const tr = document.createElement("tr");
+
+        const evTd = document.createElement("td");
+        if (row.evidence_filename) {
+          const img = document.createElement("img");
+          const encodedPath = String(row.evidence_filename)
+            .split("/")
+            .map(encodeURIComponent)
+            .join("/");
+          img.src = `/api/violations/evidence/${encodedPath}`;
+          img.alt = `Evidence ${row.violation_label}`;
+          img.className = "plate-thumb";
+          evTd.appendChild(img);
+        } else {
+          evTd.textContent = "--";
+        }
+        tr.appendChild(evTd);
+
+        for (const val of [
+          row.detected_at,
+          row.camera_id,
+          row.violation_label,
+          `${row.vehicle_label} (#${row.track_id})`,
+        ]) {
+          const td = document.createElement("td");
+          td.textContent = val;
+          tr.appendChild(td);
+        }
+
+        const plateTd = document.createElement("td");
+        plateTd.appendChild(createPlateBadge(row.plate_number, row.plate_status));
+        tr.appendChild(plateTd);
+
+        const confTd = document.createElement("td");
+        confTd.textContent = `${Math.round((row.confidence || 0) * 100)}%`;
+        tr.appendChild(confTd);
+
+        const stTd = document.createElement("td");
+        const stBadge = document.createElement("span");
+        stBadge.className = statusBadgeMap[row.review_status] || "badge badge-neutral";
+        stBadge.textContent = row.review_status;
+        stTd.appendChild(stBadge);
+        tr.appendChild(stTd);
+
+        const actTd = document.createElement("td");
+        const group = document.createElement("div");
+        group.className = "action-btn-group";
+        for (const [label, targetStatus, cls] of [
+          ["Reviewed", "Reviewed", "btn btn-primary btn-xs"],
+          ["Dismiss", "Dismissed", "btn btn-secondary btn-xs"],
+        ]) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = cls;
+          btn.textContent = label;
+          btn.disabled = row.review_status === targetStatus;
+          btn.addEventListener("click", () => reviewViolationRecord(row.id, targetStatus));
+          group.appendChild(btn);
+        }
+        actTd.appendChild(group);
+        tr.appendChild(actTd);
+
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderPlaybackControls(data) {
+      const pb = (data && data.playback) || {};
+      const state = pb.state || "idle";
+      document.getElementById("playback-start-btn").disabled = !pb.can_start;
+      document.getElementById("playback-pause-btn").disabled = !pb.can_pause;
+      document.getElementById("playback-resume-btn").disabled = !pb.can_resume;
+      document.getElementById("playback-stop-btn").disabled = !pb.can_stop;
+
+      const label = state.charAt(0).toUpperCase() + state.slice(1);
+      const fpsText = pb.processing_fps > 0 ? `${pb.processing_fps} FPS` : "--";
+      document.getElementById("playback-progress-text").textContent =
+        `${label} · ${pb.frames_processed ?? 0} / ${pb.total_frames ?? 0} frames (${pb.progress_pct ?? 0}%) · Speed: ${fpsText}`;
+
+      const outLink = document.getElementById("processed-video-link");
+      if (pb.output_filename) {
+        outLink.href = `/api/video/output/${encodeURIComponent(pb.output_filename)}`;
+        outLink.classList.remove("hidden");
+      } else {
+        outLink.href = "#";
+        outLink.classList.add("hidden");
+      }
+    }
+
+    function renderTrackingHistory(payload) {
+      const rows = (payload && payload.tracks) || [];
+      document.getElementById("tracks-summary-text").textContent =
+        `Showing ${rows.length} of ${payload.total_tracks ?? 0} tracked vehicles`;
+      const tbody = document.getElementById("tracks-tbody");
+      tbody.innerHTML = "";
+      if (rows.length === 0) {
+        tbody.innerHTML =
+          '<tr><td colspan="9" class="muted-text">No vehicle tracking history recorded yet.</td></tr>';
+        return;
+      }
+      for (const row of rows) {
+        const tr = document.createElement("tr");
+        for (const val of [`#${row.track_id}`, row.vehicle_label]) {
+          const td = document.createElement("td");
+          td.textContent = val;
+          tr.appendChild(td);
+        }
+        const trackPlateTd = document.createElement("td");
+        trackPlateTd.appendChild(createPlateBadge(row.plate_number, row.plate_number === "Unreadable" ? "Unreadable" : "Recognized"));
+        tr.appendChild(trackPlateTd);
+
+        for (const val of [
+          String(row.frames_seen ?? 1),
+          row.crossed_line ? "Yes" : "No",
+          String(row.violation_count ?? 0),
+          row.first_seen_at,
+          row.last_seen_at,
+          row.video_name,
+        ]) {
+          const td = document.createElement("td");
+          td.textContent = val;
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+    }
+
+    function renderAnprRecords(payload) {
+      document.getElementById("anpr-total-count").textContent = payload.recognized_total ?? payload.total_plates ?? 0;
+      const shown = payload.plates ? payload.plates.length : 0;
+      document.getElementById("anpr-records-summary").textContent =
+        `Showing ${shown} of ${payload.total_plates ?? 0} (Recognized: ${payload.recognized_total ?? 0} | Unreadable: ${payload.unreadable_total ?? 0})`;
+
+      const tbody = document.getElementById("anpr-tbody");
+      tbody.innerHTML = "";
+      if (!payload.plates || payload.plates.length === 0) {
+        tbody.innerHTML =
+          '<tr><td colspan="7" class="muted-text">No matching ANPR plate records found.</td></tr>';
+        return;
+      }
+
+      for (const row of payload.plates) {
+        const tr = document.createElement("tr");
+
+        const snapTd = document.createElement("td");
+        if (row.snapshot_filename) {
+          const img = document.createElement("img");
+          img.src = `/api/anpr/snapshot/${encodeURIComponent(row.snapshot_filename)}`;
+          img.alt = `Plate snapshot ${row.plate_number}`;
+          img.className = "plate-thumb";
+          snapTd.appendChild(img);
+        } else {
+          snapTd.textContent = "--";
+        }
+        tr.appendChild(snapTd);
+
+        const anprPlateTd = document.createElement("td");
+        anprPlateTd.appendChild(createPlateBadge(row.plate_number, row.plate_status));
+        tr.appendChild(anprPlateTd);
+
+        const isUnreadable = row.plate_status === "Unreadable" || row.plate_number === "Unreadable";
+        const confText = isUnreadable ? "--" : `${Math.round((row.confidence || 0) * 100)}%`;
+        const cells = [
+          row.vehicle_label,
+          `#${row.track_id}`,
+          confText,
+          row.detected_at,
+          row.video_name,
+        ];
+        for (const val of cells) {
+          const td = document.createElement("td");
+          td.textContent = val;
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function loadAnalytics() {
+      try {
+        const selectedDate = document.getElementById("date-filter").value || "all";
+        const anprQuery = (document.getElementById("anpr-search-input")?.value || "").trim();
+        const anprStatus = document.getElementById("anpr-status-filter")?.value || "all";
+        const violType = document.getElementById("viol-type-filter")?.value || "all";
+        const violStatus = document.getElementById("viol-status-filter")?.value || "all";
+        const violPlateStatus = document.getElementById("viol-plate-status-filter")?.value || "all";
+        const violDateInput = (document.getElementById("viol-date-filter")?.value || "").trim();
+        const violDate = violDateInput || selectedDate;
+        const violQuery = (document.getElementById("viol-search-input")?.value || "").trim();
+        const trackType = document.getElementById("track-type-filter")?.value || "all";
+        const trackQuery = (document.getElementById("track-search-input")?.value || "").trim();
+        const [res, advRes, evRes, emRes, sigRes, accRes, anprRes, violRes, tracksRes] = await Promise.all([
+          fetch("/api/analytics"),
+          fetch(`/api/analytics/advanced?date=${encodeURIComponent(selectedDate)}`),
+          fetch(`/api/congestion/events?date=${encodeURIComponent(selectedDate)}`),
+          fetch(`/api/emergency/alerts?date=${encodeURIComponent(selectedDate)}`),
+          fetch(`/api/signals/history?date=${encodeURIComponent(selectedDate)}`),
+          fetch(`/api/accidents/events?date=${encodeURIComponent(selectedDate)}`),
+          fetch(`/api/anpr/records?date=${encodeURIComponent(selectedDate)}&query=${encodeURIComponent(anprQuery)}&plate_status=${encodeURIComponent(anprStatus)}`),
+          fetch(`/api/violations/history?violation_type=${encodeURIComponent(violType)}&review_status=${encodeURIComponent(violStatus)}&plate_status=${encodeURIComponent(violPlateStatus)}&date=${encodeURIComponent(violDate)}&query=${encodeURIComponent(violQuery)}`),
+          fetch(`/api/tracks?vehicle_type=${encodeURIComponent(trackType)}&date=${encodeURIComponent(selectedDate)}&query=${encodeURIComponent(trackQuery)}`),
+        ]);
+        if (res.ok) {
+          const analytics = await res.json();
+          document.getElementById("analytics-summary").textContent =
+            `Stored snapshots: ${analytics.total_snapshots}`;
+          renderCharts(analytics);
+          renderHistoryTable(analytics.recent_history);
+        }
+        if (advRes.ok) {
+          const adv = await advRes.json();
+          renderAdvancedReports(adv);
+        }
+        if (evRes.ok) {
+          const evData = await evRes.json();
+          renderCongestionEvents(evData);
+        }
+        if (emRes.ok) {
+          const emData = await emRes.json();
+          renderEmergencyAlertsTable(emData);
+        }
+        if (sigRes.ok) {
+          const sigData = await sigRes.json();
+          renderSignalHistory(sigData);
+        }
+        if (accRes.ok) {
+          const accData = await accRes.json();
+          renderAccidentEvents(accData);
+        }
+        if (anprRes.ok) {
+          const anprData = await anprRes.json();
+          renderAnprRecords(anprData);
+        }
+        if (violRes.ok) {
+          const violData = await violRes.json();
+          renderViolationsHistory(violData);
+        }
+        if (tracksRes.ok) {
+          const tracksData = await tracksRes.json();
+          renderTrackingHistory(tracksData);
+        }
+      } catch (err) {
+        // Keep live monitor responsive even if analytics fetch fails
+      }
+    }
+
+    async function loadStats() {
+      stopPolling();
+      try {
+        const res = await fetch("/api/stats");
+        if (!res.ok) throw new Error("Stats fetch failed");
+        const data = await res.json();
+
+        document.getElementById("server-status").textContent = "Server Connected";
+        document.getElementById("server-status").className = "badge badge-ok";
+
+        const modelAlert = document.getElementById("model-alert");
+        modelAlert.classList.toggle("hidden", data.model_ready);
+
+        document.getElementById("total-vehicles").textContent = data.total_vehicles;
+        document.getElementById("active-vehicles").textContent = data.active_vehicles;
+        document.getElementById("count-heavy_vehicle").textContent = data.counts.heavy_vehicle || 0;
+        document.getElementById("count-normal_vehicle").textContent = data.counts.normal_vehicle || 0;
+        document.getElementById("count-bike").textContent = data.counts.bike || 0;
+        document.getElementById("count-other").textContent = data.counts.other || 0;
+        document.getElementById("count-ambulance").textContent = data.counts.ambulance || 0;
+        document.getElementById("unique-tracks-count").textContent = (data.tracking && data.tracking.unique_tracks) || 0;
+        renderPlaybackControls(data);
+
+        const badge = document.getElementById("congestion-badge");
+        badge.textContent = data.congestion_level;
+        badge.className = badgeClassMap[data.congestion_color] || "badge badge-neutral";
+
+        document.getElementById("video-name").textContent =
+          data.video_name || "No video loaded";
+        document.getElementById("upload-status").textContent = data.status_message;
+        renderCongestionIntelligence(data.intelligence);
+        renderEmergencyStatus(data.emergency, data);
+        renderSignalStatus(data.signals);
+        renderAccidentStatus(data.accidents, data);
+        renderAnprStatus(data.anpr, data);
+        renderViolationsStatus(data.violations);
+
+        if (data.video_finished) {
+          await loadAnalytics();
+        }
+        schedulePollingIfActive(data);
+      } catch (err) {
+        document.getElementById("server-status").textContent = "Server Offline";
+        document.getElementById("server-status").className = "badge badge-heavy";
+      }
+    }
+
+    function showFeedback(message, isError = false) {
+      const box = document.getElementById("ui-feedback");
+      box.textContent = message;
+      box.className = isError ? "feedback-banner feedback-error" : "feedback-banner feedback-ok";
+      clearTimeout(box._hideTimer);
+      box._hideTimer = setTimeout(() => box.classList.add("hidden"), 5000);
+    }
+
+    document.getElementById("upload-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("video-input");
+      const btn = document.getElementById("upload-btn");
+      const statusEl = document.getElementById("upload-status");
+
+      if (!input.files.length) {
+        showFeedback("Please select an MP4 video file first.", true);
+        return;
+      }
+      const chosenFile = input.files[0];
+      if (!chosenFile.name.toLowerCase().endsWith(".mp4")) {
+        showFeedback("Only .mp4 video files are supported.", true);
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("file", chosenFile);
+
+      btn.disabled = true;
+      btn.textContent = "Uploading...";
+      statusEl.textContent = "Uploading MP4 video to server...";
+      stopPolling();
+
+      try {
+        const res = await fetch("/api/upload", { method: "POST", body: formData });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg = payload.detail || "Upload failed. Please check the MP4 file and try again.";
+          statusEl.textContent = msg;
+          showFeedback(msg, true);
+        } else {
+          statusEl.textContent = payload.message;
+          showFeedback(`Uploaded ${chosenFile.name} (${payload.size_mb} MB). Analysis started.`);
+          refreshVideoStream();
+          await loadStats();
+          await loadAnalytics();
+        }
+      } catch (err) {
+        const msg = "Could not reach the server while uploading. Check that uvicorn is running.";
+        statusEl.textContent = msg;
+        showFeedback(msg, true);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Upload & Start";
+      }
+    });
+
+    document.getElementById("reset-btn").addEventListener("click", async () => {
+      stopPolling();
+      try {
+        const res = await fetch("/api/reset", { method: "POST" });
+        if (!res.ok) throw new Error("Reset failed");
+        document.getElementById("video-input").value = "";
+        refreshVideoStream();
+        await loadStats();
+        showFeedback("Monitor reset cleanly.");
+      } catch (err) {
+        showFeedback("Failed to reset monitor. Please check server status.", true);
+      }
+    });
+
+    document.getElementById("refresh-analytics-btn").addEventListener("click", loadAnalytics);
+
+    document.getElementById("clear-analytics-btn").addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/analytics/clear", { method: "POST" });
+        if (!res.ok) throw new Error("Clear failed");
+        await loadAnalytics();
+        showFeedback("Traffic snapshot history cleared.");
+      } catch (err) {
+        showFeedback("Could not clear traffic history.", true);
+      }
+    });
+
+    document.getElementById("date-filter").addEventListener("change", loadAnalytics);
+
+    document.getElementById("clear-events-btn").addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/congestion/clear", { method: "POST" });
+        if (!res.ok) throw new Error("Clear alerts failed");
+        await loadAnalytics();
+        showFeedback("Congestion alert events cleared.");
+      } catch (err) {
+        showFeedback("Could not clear congestion alerts.", true);
+      }
+    });
+
+    document.getElementById("clear-emergency-btn").addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/emergency/clear", { method: "POST" });
+        if (!res.ok) throw new Error("Clear emergency alerts failed");
+        await loadAnalytics();
+        showFeedback("Emergency vehicle alerts cleared.");
+      } catch (err) {
+        showFeedback("Could not clear emergency alerts.", true);
+      }
+    });
+
+    document.getElementById("clear-signals-btn").addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/signals/clear", { method: "POST" });
+        if (!res.ok) throw new Error("Clear signal history failed");
+        await loadAnalytics();
+        showFeedback("Signal timing history cleared.");
+      } catch (err) {
+        showFeedback("Could not clear signal timing history.", true);
+      }
+    });
+
+    document.getElementById("clear-accidents-btn").addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/accidents/clear", { method: "POST" });
+        if (!res.ok) throw new Error("Clear accident history failed");
+        await loadAnalytics();
+        showFeedback("Recorded accident events cleared.");
+      } catch (err) {
+        showFeedback("Could not clear accident event history.", true);
+      }
+    });
+
+    document.getElementById("anpr-search-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await loadAnalytics();
+    });
+
+    document.getElementById("anpr-status-filter").addEventListener("change", loadAnalytics);
+
+    document.getElementById("anpr-search-clear-btn").addEventListener("click", async () => {
+      document.getElementById("anpr-status-filter").value = "all";
+      document.getElementById("anpr-search-input").value = "";
+      await loadAnalytics();
+    });
+
+    document.getElementById("clear-anpr-btn").addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/anpr/clear", { method: "POST" });
+        if (!res.ok) throw new Error("Clear plate history failed");
+        await loadAnalytics();
+        showFeedback("Recognized number plate history cleared.");
+      } catch (err) {
+        showFeedback("Could not clear number plate history.", true);
+      }
+    });
+
+    document.getElementById("stop-line-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const enabled = document.getElementById("stop-line-enabled").checked;
+      const pct = Number(document.getElementById("stop-line-ratio").value || 65);
+      const ratio = Math.max(0.2, Math.min(0.9, pct / 100));
+      try {
+        const res = await fetch("/api/violations/stop-line", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ enabled, line_ratio: ratio }),
+        });
+        if (!res.ok) throw new Error("Stop-line update failed");
+        _stopLineFormInitialized = false;
+        await loadStats();
+        showFeedback(`Stop-line settings updated (${enabled ? `${Math.round(ratio * 100)}%` : "Disabled"}).`);
+      } catch (err) {
+        showFeedback("Could not update stop-line settings.", true);
+      }
+    });
+
+    document.getElementById("wrong-way-layout").addEventListener("change", syncWrongWaySecondaryDisabled);
+
+    document.getElementById("wrong-way-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const enabled = document.getElementById("wrong-way-enabled").checked;
+      const layout_mode = document.getElementById("wrong-way-layout").value;
+      const primary_direction = document.getElementById("wrong-way-primary-dir").value;
+      const secondary_direction = document.getElementById("wrong-way-secondary-dir").value;
+      try {
+        const res = await fetch("/api/violations/wrong-way-config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            enabled,
+            layout_mode,
+            primary_direction,
+            secondary_direction,
+          }),
+        });
+        if (!res.ok) throw new Error("Wrong-way config update failed");
+        _wrongWayFormInitialized = false;
+        await loadStats();
+        showFeedback(
+          enabled
+            ? `Wrong-way lane monitor enabled (${layout_mode}).`
+            : "Wrong-way lane monitor disabled."
+        );
+      } catch (err) {
+        showFeedback("Could not update wrong-way lane configuration.", true);
+      }
+    });
+
+    document.getElementById("violations-filter-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await loadAnalytics();
+    });
+
+    document.getElementById("viol-type-filter").addEventListener("change", loadAnalytics);
+    document.getElementById("viol-status-filter").addEventListener("change", loadAnalytics);
+    document.getElementById("viol-plate-status-filter").addEventListener("change", loadAnalytics);
+    document.getElementById("viol-date-filter").addEventListener("change", loadAnalytics);
+
+    document.getElementById("viol-reset-filter-btn").addEventListener("click", async () => {
+      document.getElementById("viol-type-filter").value = "all";
+      document.getElementById("viol-status-filter").value = "all";
+      document.getElementById("viol-plate-status-filter").value = "all";
+      document.getElementById("viol-date-filter").value = "";
+      document.getElementById("viol-search-input").value = "";
+      await loadAnalytics();
+    });
+
+    document.getElementById("clear-violations-btn").addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/violations/clear", { method: "POST" });
+        if (!res.ok) throw new Error("Clear violations failed");
+        await loadStats();
+        await loadAnalytics();
+        showFeedback("Traffic violation records cleared.");
+      } catch (err) {
+        showFeedback("Could not clear traffic violation records.", true);
+      }
+    });
+
+    async function sendPlaybackCommand(action, label) {
+      try {
+        const res = await fetch(`/api/video/${action}`, { method: "POST" });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(payload.detail || `${label} failed`);
+        if (action === "start" || action === "resume") {
+          refreshVideoStream();
+        }
+        await loadStats();
+        await loadAnalytics();
+        showFeedback(`Playback ${label.toLowerCase()}.`);
+      } catch (err) {
+        showFeedback(err.message || `Could not ${label.toLowerCase()} video playback.`, true);
+      }
+    }
+
+    document.getElementById("playback-start-btn").addEventListener("click", () => sendPlaybackCommand("start", "Started"));
+    document.getElementById("playback-pause-btn").addEventListener("click", () => sendPlaybackCommand("pause", "Paused"));
+    document.getElementById("playback-resume-btn").addEventListener("click", () => sendPlaybackCommand("resume", "Resumed"));
+    document.getElementById("playback-stop-btn").addEventListener("click", () => sendPlaybackCommand("stop", "Stopped"));
+
+    document.getElementById("tracks-filter-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await loadAnalytics();
+    });
+
+    document.getElementById("track-type-filter").addEventListener("change", loadAnalytics);
+
+    document.getElementById("tracks-reset-btn").addEventListener("click", async () => {
+      document.getElementById("track-type-filter").value = "all";
+      document.getElementById("track-search-input").value = "";
+      await loadAnalytics();
+    });
+
+    document.getElementById("clear-tracks-btn").addEventListener("click", async () => {
+      try {
+        const res = await fetch("/api/tracks/clear", { method: "POST" });
+        if (!res.ok) throw new Error("Clear tracks failed");
+        await loadAnalytics();
+        showFeedback("Vehicle tracking history cleared.");
+      } catch (err) {
+        showFeedback("Could not clear tracking history.", true);
+      }
+    });
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
+        btn.classList.add("active");
+        document.getElementById("tab-" + btn.dataset.tab).classList.remove("hidden");
+      });
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        stopPolling();
+      } else {
+        loadStats();
+        loadAnalytics();
+      }
+    });
+
+    loadStats();
+    loadAnalytics();
+  </script>
+</body>
+</html>

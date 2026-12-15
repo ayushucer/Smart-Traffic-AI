@@ -1,0 +1,38 @@
+# Python virtual environment
+.venv/
+venv/
+
+# Python cache files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Environment variables
+.env
+
+# AI model weights (heavy binary files)
+*.pt
+*.onnx
+
+# Sample & uploaded traffic videos
+sample_videos/*.mp4
+uploads/
+*.mp4
+*.avi
+*.mov
+
+# Local SQLite database & captured plate snapshots (privacy protection)
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Test / build caches & logs
+.pytest_cache/
+*.log
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
