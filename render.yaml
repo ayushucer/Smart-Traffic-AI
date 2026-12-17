@@ -1,0 +1,26 @@
+# Render Blueprint for Smart-Traffic-AI
+# Note: Free (512 MB) and Starter (512 MB) plans will OOM under PyTorch + YOLOv8 + RapidOCR inference.
+# Use Standard (2 GB RAM) or higher, with a Persistent Disk mounted at /app/data.
+services:
+  - type: web
+    name: smart-traffic-ai
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: standard
+    autoDeploy: true
+    healthCheckPath: /api/health
+    disk:
+      name: smart-traffic-data
+      mountPath: /app/data
+      sizeGB: 5
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: OMP_NUM_THREADS
+        value: "2"
+      - key: OPENBLAS_NUM_THREADS
+        value: "2"
+      - key: MPLCONFIGDIR
+        value: /tmp/matplotlib
+      - key: YOLO_CONFIG_DIR
+        value: /tmp/Ultralytics
