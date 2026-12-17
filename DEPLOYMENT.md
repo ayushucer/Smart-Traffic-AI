@@ -11,7 +11,7 @@
   * Active video inference + ByteTrack + OpenCV `VideoWriter`: **`~650–950 MB`** peak RSS.
   * **Recommended Container Specs:** **`>= 1 GB RAM` minimum (`2 GB RAM` recommended)** and **`1–2 vCPUs`**.
 * **Linux System Libraries (Included in `Dockerfile`):** `libgl1`, `libglib2.0-0`, `libgomp1`, `libsm6`, `libxext6`, `libxrender1`, `ffmpeg`, `curl`.
-* **Persistent Storage (`/app/data`):** SQLite (`data/traffic_history.db`), ANPR snapshots (`data/plates/`), violation evidence (`data/evidence/`), and processed `.mp4` exports (`data/outputs/`) reside under `/app/data`. Mount a persistent volume at `/app/data` if history must survive container restarts.
+* **Persistent Storage (`/app/data`):** SQLite (`data/traffic_history.db`), ANPR snapshots (`data/plates/`), violation evidence (`data/evidence/`), processed `.mp4` exports (`data/outputs/`), and uploaded `.mp4` videos (`uploads` symlinked into `/app/data/uploads`) reside under `/app/data`. Mount a persistent volume at `/app/data` so both database records and uploaded clips survive container restarts.
 * **Model Weights (`/app/models`):** Because `.gitignore` excludes `*.pt` binaries, `Dockerfile` fetches `models/yolov8n.pt` (Ultralytics), Apache-2.0 `models/helmet.pt` (`sharathhhhh/safetyHelmet-detection-yolov8`, verified via Ultralytics load), and MIT `models/license_plate.pt` (`Koushim/yolov8-license-plate-detection`, verified via Ultralytics load) at build time.
 * **Environment Variables (No Secrets Required):** `PORT` (provided by host, defaults to `8000`), `OMP_NUM_THREADS=2`, `OPENBLAS_NUM_THREADS=2`, `MPLCONFIGDIR=/tmp/matplotlib`, `YOLO_CONFIG_DIR=/tmp/Ultralytics`.
 
